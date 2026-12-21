@@ -1,0 +1,471 @@
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum IdentityStatus {
+  NOT_STARTED
+  PENDING
+  VERIFIED
+  TEST_VERIFIED
+  FAILED
+  REQUIRES_REVIEW
+}
+
+enum VideoPreference {
+  REQUIRED
+  OPTIONAL
+}
+
+enum ExperienceType {
+  TRIP
+  ACTIVITY
+}
+
+enum ExperienceStatus {
+  DRAFT
+  PUBLISHED
+  FULL
+  CONFIRMED
+  IN_PROGRESS
+  COMPLETED
+  CANCELED
+}
+
+enum MembershipStatus {
+  INVITED
+  APPLIED
+  APPROVED
+  CONFIRMED
+  DECLINED
+  CANCELED
+  REMOVED
+}
+
+enum ConnectionStatus {
+  PENDING
+  ACCEPTED
+  DECLINED
+  CANCELED
+}
+
+enum ConversationType {
+  DIRECT
+  GROUP
+}
+
+enum ReviewType {
+  INTERACTION
+  TRAVEL
+}
+
+enum ReviewStatus {
+  VISIBLE
+  UNDER_REVIEW
+  HIDDEN
+  REMOVED
+}
+
+enum ReportStatus {
+  OPEN
+  TRIAGED
+  INVESTIGATING
+  RESOLVED
+  DISMISSED
+  APPEALED
+}
+
+enum ExpenseStatus {
+  SUBMITTED
+  APPROVED
+  DISPUTED
+  REJECTED
+  SETTLED
+}
+
+enum PaymentStatus {
+  PENDING
+  SUCCEEDED
+  FAILED
+  REFUNDED
+}
+
+enum PollStatus {
+  OPEN
+  CLOSED
+  CANCELED
+}
+
+enum UserRole {
+  USER
+  MODERATOR
+  ADMIN
+}
+
+model User {
+  id                   String                    @id @default(cuid())
+  email                String                    @unique
+  passwordHash         String
+  emailVerifiedAt      DateTime?
+  role                 UserRole                  @default(USER)
+  suspendedAt          DateTime?
+  deletedAt            DateTime?
+  createdAt            DateTime                  @default(now())
+  updatedAt            DateTime                  @updatedAt
+  profile              TravelerProfile?
+  preferences          TravelPreference?
+  verification         IdentityVerification?
+  availability         TravelAvailability[]
+  sentConnections      Connection[]              @relation("ConnectionSender")
+  receivedConnections  Connection[]              @relation("ConnectionReceiver")
+  organizedExperiences Experience[]
+  memberships          ExperienceMember[]
+  applications         ExperienceApplication[]
+  messages             Message[]
+  conversationLinks    ConversationParticipant[]
+  reviewsWritten       Review[]                  @relation("ReviewAuthor")
+  reviewsReceived      Review[]                  @relation("ReviewSubject")
+  reportsWritten       SafetyReport[]            @relation("ReportAuthor")
+  reportsReceived      SafetyReport[]            @relation("ReportSubject")
+  blocksMade           Block[]                   @relation("Blocker")
+  blocksReceived       Block[]                   @relation("Blocked")
+  notifications        Notification[]
+  expensesSubmitted    Expense[]
+  expenseSplits        ExpenseSplit[]
+  payments             Payment[]
+  pollsCreated         Poll[]
+  votes                PollVote[]
+  flightDetails        FlightInformation[]
+  auditEvents          AuditLog[]                @relation("AuditActor")
+}
+
+model TravelerProfile {
+  id               String   @id @default(cuid())
+  userId           String   @unique
+  displayName      String
+  ageRange         String?
+  ageConfirmedAt   DateTime
+  photoUrl         String?
+  homeRegion       String?
+  biography        String?  @db.VarChar(1000)
+  languages        String[] @default([])
+  countriesVisited String[] @default([])
+  interests        String[] @default([])
+  isDiscoverable   Boolean  @default(true)
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+  user             User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model TravelPreference {
+  id                   String          @id @default(cuid())
+  userId               String          @unique
+  budgetMin            Int?
+  budgetMax            Int?
+  budgetCurrency       String          @default("USD") @db.VarChar(3)
+  travelStyle          String[]        @default([])
+  videoPreference      VideoPreference @default(OPTIONAL)
+  showBudget           Boolean         @default(false)
+  showAge              Boolean         @default(true)
+  notificationSettings Json            @default("{}")
+  user                 User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model IdentityVerification {
+  id                String         @id @default(cuid())
+  userId            String         @unique
+  provider          String?
+  providerReference String?        @unique
+  status            IdentityStatus @default(NOT_STARTED)
+  completedAt       DateTime?
+  reviewedAt        DateTime?
+  updatedAt         DateTime       @updatedAt
+  user              User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model TravelAvailability {
+  id          String   @id @default(cuid())
+  userId      String
+  destination String
+  startDate   DateTime
+  endDate     DateTime
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([destination, startDate, endDate])
+}
+
+model Connection {
+  id         String           @id @default(cuid())
+  senderId   String
+  receiverId String
+  status     ConnectionStatus @default(PENDING)
+  createdAt  DateTime         @default(now())
+  updatedAt  DateTime         @updatedAt
+  sender     User             @relation("ConnectionSender", fields: [senderId], references: [id], onDelete: Cascade)
+  receiver   User             @relation("ConnectionReceiver", fields: [receiverId], references: [id], onDelete: Cascade)
+
+  @@unique([senderId, receiverId])
+  @@index([receiverId, status, createdAt])
+}
+
+model Experience {
+  id                  String                  @id @default(cuid())
+  organizerId         String
+  type                ExperienceType
+  title               String
+  destination         String
+  description         String                  @db.VarChar(5000)
+  startDate           DateTime
+  endDate             DateTime
+  timeZone            String                  @default("UTC")
+  minParticipants     Int                     @default(2)
+  maxParticipants     Int                     @default(4)
+  estimatedSharedCost Int?
+  currency            String                  @default("USD") @db.VarChar(3)
+  receiptThreshold    Int                     @default(2500)
+  status              ExperienceStatus        @default(DRAFT)
+  createdAt           DateTime                @default(now())
+  updatedAt           DateTime                @updatedAt
+  organizer           User                    @relation(fields: [organizerId], references: [id], onDelete: Restrict)
+  members             ExperienceMember[]
+  applications        ExperienceApplication[]
+  conversations       Conversation[]
+  expenses            Expense[]
+  reviews             Review[]
+  polls               Poll[]
+  payments            Payment[]
+  videoCalls          VideoCall[]
+
+  @@index([status, type, startDate])
+  @@index([destination, startDate, endDate])
+}
+
+model ExperienceMember {
+  id           String           @id @default(cuid())
+  experienceId String
+  userId       String
+  status       MembershipStatus @default(APPLIED)
+  joinedAt     DateTime         @default(now())
+  confirmedAt  DateTime?
+  experience   Experience       @relation(fields: [experienceId], references: [id], onDelete: Cascade)
+  user         User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([experienceId, userId])
+  @@index([experienceId, status])
+}
+
+model ExperienceApplication {
+  id           String           @id @default(cuid())
+  experienceId String
+  applicantId  String
+  message      String?          @db.VarChar(1000)
+  status       MembershipStatus @default(APPLIED)
+  createdAt    DateTime         @default(now())
+  updatedAt    DateTime         @updatedAt
+  experience   Experience       @relation(fields: [experienceId], references: [id], onDelete: Cascade)
+  applicant    User             @relation(fields: [applicantId], references: [id], onDelete: Cascade)
+
+  @@unique([experienceId, applicantId])
+}
+
+model Conversation {
+  id           String                    @id @default(cuid())
+  type         ConversationType
+  directKey    String?                   @unique
+  experienceId String?
+  createdAt    DateTime                  @default(now())
+  experience   Experience?               @relation(fields: [experienceId], references: [id], onDelete: Cascade)
+  participants ConversationParticipant[]
+  messages     Message[]
+}
+
+model ConversationParticipant {
+  conversationId String
+  userId         String
+  lastReadAt     DateTime?
+  joinedAt       DateTime     @default(now())
+  conversation   Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  user           User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([conversationId, userId])
+}
+
+model Message {
+  id             String       @id @default(cuid())
+  conversationId String
+  senderId       String
+  content        String       @db.VarChar(5000)
+  createdAt      DateTime     @default(now())
+  conversation   Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  sender         User         @relation(fields: [senderId], references: [id], onDelete: Restrict)
+
+  @@index([conversationId, createdAt])
+}
+
+model VideoCall {
+  id                String     @id @default(cuid())
+  experienceId      String
+  provider          String?
+  providerReference String?    @unique
+  status            String     @default("SCHEDULED")
+  startedAt         DateTime?
+  completedAt       DateTime?
+  experience        Experience @relation(fields: [experienceId], references: [id], onDelete: Cascade)
+}
+
+model Review {
+  id             String       @id @default(cuid())
+  reviewerId     String
+  subjectId      String
+  experienceId   String?
+  type           ReviewType
+  rating         Int
+  text           String       @db.VarChar(2000)
+  status         ReviewStatus @default(VISIBLE)
+  eligibilityKey String
+  createdAt      DateTime     @default(now())
+  reviewer       User         @relation("ReviewAuthor", fields: [reviewerId], references: [id], onDelete: Restrict)
+  subject        User         @relation("ReviewSubject", fields: [subjectId], references: [id], onDelete: Restrict)
+  experience     Experience?  @relation(fields: [experienceId], references: [id], onDelete: SetNull)
+
+  @@unique([reviewerId, subjectId, type, eligibilityKey])
+  @@index([subjectId, type, status])
+}
+
+model SafetyReport {
+  id             String       @id @default(cuid())
+  reporterId     String
+  subjectId      String
+  category       String
+  description    String       @db.VarChar(5000)
+  status         ReportStatus @default(OPEN)
+  moderatorNotes String?      @db.VarChar(5000)
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @updatedAt
+  reporter       User         @relation("ReportAuthor", fields: [reporterId], references: [id], onDelete: Restrict)
+  subject        User         @relation("ReportSubject", fields: [subjectId], references: [id], onDelete: Restrict)
+}
+
+model Block {
+  blockerId String
+  blockedId String
+  createdAt DateTime @default(now())
+  blocker   User     @relation("Blocker", fields: [blockerId], references: [id], onDelete: Cascade)
+  blocked   User     @relation("Blocked", fields: [blockedId], references: [id], onDelete: Cascade)
+
+  @@id([blockerId, blockedId])
+}
+
+model Notification {
+  id        String    @id @default(cuid())
+  userId    String
+  type      String
+  content   String    @db.VarChar(1000)
+  readAt    DateTime?
+  createdAt DateTime  @default(now())
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, readAt, createdAt])
+}
+
+model Expense {
+  id            String         @id @default(cuid())
+  experienceId  String
+  submittedById String
+  description   String         @db.VarChar(1000)
+  amountMinor   Int
+  currency      String         @db.VarChar(3)
+  category      String
+  receiptUrl    String?
+  disputeReason String?        @db.VarChar(1000)
+  status        ExpenseStatus  @default(SUBMITTED)
+  createdAt     DateTime       @default(now())
+  experience    Experience     @relation(fields: [experienceId], references: [id], onDelete: Cascade)
+  submittedBy   User           @relation(fields: [submittedById], references: [id], onDelete: Restrict)
+  splits        ExpenseSplit[]
+}
+
+model ExpenseSplit {
+  id              String    @id @default(cuid())
+  expenseId       String
+  userId          String
+  owedAmountMinor Int
+  settledAt       DateTime?
+  expense         Expense   @relation(fields: [expenseId], references: [id], onDelete: Cascade)
+  user            User      @relation(fields: [userId], references: [id], onDelete: Restrict)
+
+  @@unique([expenseId, userId])
+}
+
+model Payment {
+  id                String        @id @default(cuid())
+  payerId           String
+  experienceId      String
+  providerReference String?       @unique
+  amountMinor       Int
+  currency          String        @db.VarChar(3)
+  status            PaymentStatus @default(PENDING)
+  createdAt         DateTime      @default(now())
+  payer             User          @relation(fields: [payerId], references: [id], onDelete: Restrict)
+  experience        Experience    @relation(fields: [experienceId], references: [id], onDelete: Cascade)
+}
+
+model Poll {
+  id           String       @id @default(cuid())
+  experienceId String
+  creatorId    String
+  question     String       @db.VarChar(500)
+  deadline     DateTime?
+  status       PollStatus   @default(OPEN)
+  createdAt    DateTime     @default(now())
+  experience   Experience   @relation(fields: [experienceId], references: [id], onDelete: Cascade)
+  creator      User         @relation(fields: [creatorId], references: [id], onDelete: Restrict)
+  options      PollOption[]
+}
+
+model PollOption {
+  id     String     @id @default(cuid())
+  pollId String
+  text   String     @db.VarChar(300)
+  poll   Poll       @relation(fields: [pollId], references: [id], onDelete: Cascade)
+  votes  PollVote[]
+}
+
+model PollVote {
+  optionId  String
+  userId    String
+  createdAt DateTime   @default(now())
+  option    PollOption @relation(fields: [optionId], references: [id], onDelete: Cascade)
+  user      User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([optionId, userId])
+}
+
+model FlightInformation {
+  id            String   @id @default(cuid())
+  userId        String
+  departureCity String
+  arrivalCity   String
+  departureAt   DateTime
+  arrivalAt     DateTime
+  airline       String?
+  visibility    String   @default("PRIVATE")
+  user          User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model AuditLog {
+  id         String   @id @default(cuid())
+  actorId    String?
+  action     String
+  entityType String
+  entityId   String
+  metadata   Json     @default("{}")
+  createdAt  DateTime @default(now())
+  actor      User?    @relation("AuditActor", fields: [actorId], references: [id], onDelete: SetNull)
+
+  @@index([entityType, entityId, createdAt])
+}
