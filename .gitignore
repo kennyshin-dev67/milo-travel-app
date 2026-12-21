@@ -1,0 +1,15 @@
+node_modules/
+apps/mobile/dist/
+apps/mobile/.expo/
+sites/travel-not-alone-demo/
+travel-not-alone-demo.tar.gz
+.next/
+.next-webpack/
+src/generated/prisma/
+*.tsbuildinfo
+coverage/
+.env
+.env.*
+!.env.example
+prisma/*.db
+prisma/*.db-journal
