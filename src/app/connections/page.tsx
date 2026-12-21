@@ -1,0 +1,19 @@
+import Link from "next/link";
+import { requireCurrentUser } from "@/lib/server-auth";
+import { prisma } from "@/lib/prisma";
+import { RespondConnectionButton } from "@/components/connection-actions";
+
+export default async function ConnectionsPage() {
+  const user = await requireCurrentUser();
+  const [incoming, outgoing, accepted] = await Promise.all([
+    prisma.connection.findMany({ where: { receiverId: user.id, status: "PENDING" }, include: { sender: { include: { profile: true } } }, orderBy: { createdAt: "desc" } }),
+    prisma.connection.findMany({ where: { senderId: user.id, status: "PENDING" }, include: { receiver: { include: { profile: true } } }, orderBy: { createdAt: "desc" } }),
+    prisma.connection.findMany({ where: { OR: [{ senderId: user.id }, { receiverId: user.id }], status: "ACCEPTED" }, include: { sender: { include: { profile: true } }, receiver: { include: { profile: true } } }, orderBy: { updatedAt: "desc" } }),
+  ]);
+  return <main className="shell dashboard"><div className="eyebrow"><span className="dot" /> Find each other by choice</div><div className="page-heading"><div><h1>Your connections.</h1><p>Nothing moves forward unless both people say yes.</p></div><Link className="button secondary" href="/travelers">Meet travelers</Link></div>
+    <div className="connections-columns"><section className="panel"><h2>Requests for you <span className="pill">{incoming.length}</span></h2>{incoming.length ? incoming.map((request) => <article className="connection-row" key={request.id}><Link className="connection-person" href={`/travelers/${request.senderId}`}><span className="profile-avatar small">{request.sender.profile?.displayName[0]?.toUpperCase() ?? "T"}</span><span><strong>{request.sender.profile?.displayName ?? "Traveler"}</strong><small>{request.sender.profile?.homeRegion ?? "Location not shared"}</small></span></Link><div className="button-row"><RespondConnectionButton connectionId={request.id} accept /><RespondConnectionButton connectionId={request.id} accept={false} /></div></article>) : <p className="empty-inline">New requests will show up here. You choose whether to accept.</p>}</section>
+      <section className="panel"><h2>Sent requests <span className="pill">{outgoing.length}</span></h2>{outgoing.length ? outgoing.map((request) => <Link className="connection-row hover-row" key={request.id} href={`/travelers/${request.receiverId}`}><span className="profile-avatar small">{request.receiver.profile?.displayName[0]?.toUpperCase() ?? "T"}</span><span className="connection-person"><strong>{request.receiver.profile?.displayName ?? "Traveler"}</strong><small>Waiting for a reply</small></span><span className="pill">Pending</span></Link>) : <p className="empty-inline">The requests you send will stay here until they reply.</p>}</section>
+    </div>
+    <section className="panel accepted-panel"><div className="panel-title-row"><div><h2>Mutual connections</h2><p>Connected means you can talk. It doesn’t mean you’ve committed to a trip together.</p></div><span className="pill good">{accepted.length}</span></div>{accepted.length ? <div className="accepted-grid">{accepted.map((connection) => { const other = connection.senderId === user.id ? connection.receiver : connection.sender; const otherId = connection.senderId === user.id ? connection.receiverId : connection.senderId; return <article className="accepted-card" key={connection.id}><span className="profile-avatar small">{other.profile?.displayName[0]?.toUpperCase() ?? "T"}</span><div><strong>{other.profile?.displayName ?? "Traveler"}</strong><small>{other.profile?.homeRegion ?? "Location not shared"}</small></div><Link className="button soft tiny" href="/messages">Message ↗</Link><Link className="text-link" href={`/travelers/${otherId}`}>View profile</Link></article>; })}</div> : <p className="empty-inline">When both people accept, the connection appears here and private messaging opens.</p>}</section>
+  </main>;
+}
