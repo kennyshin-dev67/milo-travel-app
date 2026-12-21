@@ -1,0 +1,26 @@
+export const colors = {
+  surface: "#F8F5EF",
+  white: "#ffffff",
+  ink: "#252525",
+  muted: "#655c52",
+  primary: "#F28C68",
+  coral: "#F28C68",
+  paleCoral: "#FCE2D8",
+  paleCoralInk: "#3c0700",
+  sage: "#344E41",
+  paleSage: "#D8E3D9",
+  green: "#344E41",
+  paleGreen: "#DCE8DC",
+  panel: "#F1EADF",
+  panelStrong: "#E8DCCB",
+  line: "#E8DCCB",
+  dim: "#8A8177",
+};
+export const font = {
+  display: "Outfit_600SemiBold",
+  displayBold: "Outfit_700Bold",
+  body: "PlusJakartaSans_400Regular",
+  medium: "PlusJakartaSans_500Medium",
+  semibold: "PlusJakartaSans_600SemiBold",
+  bold: "PlusJakartaSans_700Bold",
+};
